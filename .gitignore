@@ -1,0 +1,6 @@
+__pycache__/
+.pytest_cache/
+# holds the log upload token
+config.json
+logs/
+dist/

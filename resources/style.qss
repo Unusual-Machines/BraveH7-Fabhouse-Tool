@@ -1,0 +1,277 @@
+/* Copied from RRFlasherTool Version2.0 Frontend/resources/style.qss, minus widgets this app does not have. */
+/*
+  Purple accent theme aligned with Frontend/theme_purple.json (dark mode picks).
+  Primary: #9B7FC4  Hover: #8565A8  Light progress: #B8A0D8 / #D4C4E8
+
+  PushButton outline (#eae0f8) — keep in sync with FrontendV2.constants.BUTTON_BORDER_LIGHT_GRAY
+*/
+
+/* Typography aligned with FrontendV2/widgets/device_slot.py — banner 14pt; body rows 11pt. */
+
+QMainWindow,
+QWidget#mainCentral {
+    background-color: #1a1a1a;
+    color: #eae0f8;
+    font-family: "Calibri Light", "Calibri", sans-serif;
+    font-size: 11pt;
+}
+
+QLabel#titleLbl {
+    font-family: "Calibri", sans-serif;
+    font-size: 14pt;
+    font-weight: 700;
+    color: #eae0f8;
+}
+
+/* The session counter sits on the title's row and reads at the title's size. */
+QLabel#flashedCountLbl {
+    font-family: "Calibri", sans-serif;
+    font-size: 14pt;
+    font-weight: 700;
+    color: #eae0f8;
+}
+
+QWidget#content {
+    border-radius: 8px;
+}
+
+/* Refresh / models flow (replaces status pill + toolbar Flash) */
+/* Button borders sit inside paint rect (margin:0 avoids a dark window halo that hides stroke). */
+
+QPushButton#flashButton[flashState="waiting"],
+QPushButton#flashButton[flashState="waiting"]:disabled {
+    background-color:#50445d;
+    border: none;
+    border-radius: 8px;
+    padding: 11px;
+    margin: 0px;
+    color: #f4f0fa;
+    font-family: "Calibri", sans-serif;
+    font-size: 12pt;
+    font-weight: bold;
+}
+QPushButton#flashButton[flashState="ready"],
+QPushButton#flashButton[flashState="reset"] {
+    background-color: #9b7fc4;
+    color: #f4f0fa;
+    border: 1px solid #eae0f8;
+    border-radius: 6px;
+    padding: 9px;
+    margin: 0px;
+    font-family: "Calibri", sans-serif;
+    font-size: 12pt;
+    font-weight: bold;
+}
+QPushButton#flashButton[flashState="ready"]:disabled,
+QPushButton#flashButton[flashState="reset"]:disabled {
+    border: none;
+}
+
+QPushButton#flashButton[flashState="ready"]:hover,
+QPushButton#flashButton[flashState="reset"]:hover {
+    background-color: #8565a8;
+    border: 1px solid #eae0f8;
+    font-family: "Calibri", sans-serif;
+    font-size: 12pt;
+    font-weight: bold;
+}
+QPushButton#flashButton[flashState="ready"]:pressed,
+QPushButton#flashButton[flashState="reset"]:pressed {
+    background-color: #74599a;
+    border: 1px solid #eae0f8;
+    font-family: "Calibri", sans-serif;
+    font-size: 12pt;
+    font-weight: bold;
+}
+
+QFrame#DeviceSlot {
+    background-color: #231f29;
+    border: 1px solid #5c4d72;
+    border-radius: 8px;
+    margin: 10px, 6px, 10px, 8px;
+}
+
+QLabel#DeviceLbl {
+    /* Idle fill: keep in sync with device_slot._DEVICE_BANNER_IDLE_BG */
+    background-color: rgba(155, 127, 196, 0.42);
+    color: #eae0f8;
+    border:none;
+    border-radius:8px;
+    font-family: "Calibri", sans-serif;
+    font-size: 14pt;
+    font-weight: 700;
+}
+
+QLabel#ChooseModelLbl {
+    color: #eae0f8;
+    font-family: "Calibri", sans-serif;
+    font-size: 14pt;
+    font-weight: 700;
+}
+
+/* Primary buttons — light gray outline (readable vs main window #1a1a1a). */
+
+QPushButton {
+    background-color: #9b7fc4;
+    color: #f4f0fa;
+    border: 1px solid #eae0f8;
+    border-radius: 6px;
+    padding: 5px 13px;
+    margin: 0px;
+    font-family: "Calibri", sans-serif;
+    font-weight: 500;
+    font-size: 11pt;
+}
+QPushButton:hover {
+    background-color: #8565a8;
+    border: 1px solid #eae0f8;
+}
+QPushButton:pressed {
+    background-color: #74599a;
+    border: 1px solid #eae0f8;
+}
+QPushButton:disabled {
+    background-color: #4a4650;
+    color: #9a959e;
+    border: none;
+    padding: 6px 14px;
+}
+
+QComboBox {
+    background-color: #343638;
+    color: #e8e8e8;
+    border: 2px solid #565b5e;
+    border-radius: 6px;
+    padding: 6px 8px;
+    padding-right: 28px;
+    font-family: "Calibri Light", "Calibri", sans-serif;
+    font-size: 11pt;
+    min-height: 1.4em;
+}
+QComboBox:hover {
+    border-color: #8b73a8;
+}
+QComboBox::drop-down {
+    subcontrol-origin: padding;
+    subcontrol-position: center right;
+    width: 28px;
+    border: none;
+    border-left: 1px solid #74599a;
+    border-radius: 0 6px 6px 0;
+    background-color: #9b7fc4;
+}
+QComboBox::drop-down:hover {
+    background-color: #8565a8;
+}
+/*
+  Model toolbar: ▼ is a QToolButton painted on top of the combo (overlay), not beside it in layout.
+  Then QComboBox fills the strip width → the dropdown popup matches the full combo+▼ visual width.
+*/
+QComboBox#mainToolbarCombo {
+    padding: 0px 8px;
+    padding-right: 38px;
+    border-radius: 6px;
+    border: 2px solid #565b5e;
+}
+QComboBox#mainToolbarCombo::drop-down {
+    width: 0;
+    height: 0;
+    border: none;
+}
+QComboBox#mainToolbarCombo::down-arrow {
+    width: 0;
+    height: 0;
+    border: none;
+    image: none;
+}
+
+QComboBox QAbstractItemView {
+    background-color: #2a282c;
+    color: #f0f0f0;
+    font-family: "Calibri Light", "Calibri", sans-serif;
+    font-size: 11pt;
+    selection-background-color: #8565a8;
+    selection-color: #f4f0fa;
+}
+
+QProgressBar {
+    border: 1px solid #565b5e;
+    border-radius: 6px;
+    background-color: #4a4d50;
+    text-align: center;
+    color: #f4f0fa;
+    font-family: "Calibri Light", "Calibri", sans-serif;
+    font-size: 11pt;
+}
+QProgressBar::chunk {
+    background-color: qlineargradient(x1:0, y1:0, x2:1, y2:0,
+        stop:0 #b8a0d8, stop:1 #9b7fc4);
+    border-radius: 5px;
+}
+
+QScrollArea {
+    border: none;
+}
+
+QAbstractScrollArea {
+    background: transparent;
+}
+
+QScrollBar:vertical {
+    background: #1f1d22;
+    width: 12px;
+    margin: 2px;
+}
+QScrollBar::handle:vertical {
+    background: #6e5a88;
+    min-height: 24px;
+    border-radius: 5px;
+}
+QScrollBar::handle:vertical:hover {
+    background: #7d6a99;
+}
+QScrollBar::add-line:vertical,
+QScrollBar::sub-line:vertical {
+    height: 0;
+}
+QScrollBar::add-line:horizontal,
+QScrollBar::sub-line:horizontal {
+    width: 0;
+}
+
+QScrollBar:horizontal {
+    background: #1f1d22;
+    height: 12px;
+    margin: 2px;
+}
+QScrollBar::handle:horizontal {
+    background: #6e5a88;
+    min-width: 24px;
+    border-radius: 6px;
+}
+QScrollBar::handle:horizontal:hover {
+    background: #7d6a99;
+}
+QScrollBar::add-page:vertical,
+QScrollBar::sub-page:vertical,
+QScrollBar::add-page:horizontal,
+QScrollBar::sub-page:horizontal {
+    background: transparent;
+}
+
+/* Log detail dialog */
+QDialog#LogDetailDialog {
+    background-color: #1a1a1a;
+    color: #eae0f8;
+    font-family: "Calibri Light", "Calibri", sans-serif;
+    font-size: 11pt;
+}
+QPlainTextEdit#LogDetailText {
+    background-color: #28262c;
+    color: #eae0f8;
+    border: 2px solid #565b5e;
+    border-radius: 6px;
+    font-family: "Consolas", "Courier New", monospace;
+    font-size: 10pt;
+    selection-background-color: #8565a8;
+}
