@@ -1,6 +1,7 @@
 __pycache__/
 .pytest_cache/
-# holds the log upload token
+# hold the access keys
 config.json
+tokens.json
 logs/
 dist/

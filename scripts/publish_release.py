@@ -1,12 +1,14 @@
 """Publish a build as the GitHub release that installed stations update to.
 
     .\\build.ps1                                          # VERSION in app.py, e.g. 1.0.1
-    python scripts/publish_release.py 1.0.1 --notes "What changed"
-    python scripts/publish_release.py 1.0.1 --dry-run     # make the zip only
+    python scripts/publish_release.py 1.0.1 --include-tokens --notes "What changed"
+    python scripts/publish_release.py 1.0.1 --include-tokens --dry-run   # make the zip only
 
 Zips dist\\BraveH7FabhouseTesting-<version> as BraveH7FabhouseTesting\\, with the
-default config.json (no tokens) and no logs: the repo is PUBLIC, so the zip is too.
-A station keeps its own config.json (and its logs_token) across updates.
+default config.json and no logs. --include-tokens adds tokens.json with this PC's
+logs_token and update_token: the repo is PUBLIC, so anyone can read those keys
+(the owner chose this in 1.1.0). A station keeps its own config.json across
+updates and takes the new tokens.json, so a key change reaches every station.
 
 Creates the release as a draft, uploads the zip, then publishes it: installs
 never see a release whose zip is still uploading. Needs GH_PUBLISH_TOKEN (write
@@ -32,7 +34,7 @@ REPO = "Unusual-Machines/BraveH7-Fabhouse-Tool"
 API, UPLOADS = "https://api.github.com", "https://uploads.github.com"
 
 
-def package(version: str, out_dir: Path) -> Path:
+def package(version: str, out_dir: Path, include_tokens: bool) -> Path:
     dist = ROOT / "dist" / f"{NAME}-{version}"
     marker = dist / f"{NAME}.install"
     if not (dist / f"{NAME}.exe").is_file():
@@ -48,6 +50,13 @@ def package(version: str, out_dir: Path) -> Path:
     data = dict(paths.DEFAULTS)
     assert not any(v for k, v in data.items() if "token" in k), "a default token would be published"
     (folder / "config.json").write_text(json.dumps(data, indent=2), encoding="utf-8")
+    (folder / "tokens.json").unlink(missing_ok=True)
+    if include_tokens:
+        local = json.loads((ROOT / "config.json").read_text(encoding="utf-8-sig"))
+        keys = {k: local.get(k, "") for k in ("logs_token", "update_token")}
+        if not all(keys.values()):
+            sys.exit("error: --include-tokens needs logs_token and update_token in config.json")
+        (folder / "tokens.json").write_text(json.dumps(keys, indent=2), encoding="utf-8")
     return Path(shutil.make_archive(str(out_dir / f"{NAME}-{version}"), "zip", out_dir, NAME))
 
 
@@ -96,11 +105,13 @@ def main() -> None:
     parser.add_argument("version")
     parser.add_argument("--notes", default="")
     parser.add_argument("--dry-run", action="store_true")
+    parser.add_argument("--include-tokens", action="store_true", help="ship this PC's keys in tokens.json")
     args = parser.parse_args()
     version = args.version.lstrip("vV")
     out = Path(tempfile.mkdtemp(prefix="bh7-release-"))
-    archive = package(version, out)
-    print(f"packaged {archive} ({archive.stat().st_size / 1e6:.1f} MB, no tokens inside)")
+    archive = package(version, out, args.include_tokens)
+    keys = "tokens.json inside" if args.include_tokens else "no tokens inside"
+    print(f"packaged {archive} ({archive.stat().st_size / 1e6:.1f} MB, {keys})")
     if not args.dry_run:
         print(f"published {publish(version, archive, args.notes)}")
 

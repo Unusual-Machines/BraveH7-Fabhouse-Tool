@@ -16,9 +16,8 @@ OSD is on-screen display. IMU is inertial measurement unit.
 4. Use [Zadig](https://zadig.akeo.ie) to install the WinUSB driver for `STM32 BOOTLOADER`.
 5. Open `config.json` in the program folder with Notepad.
 6. Set `site` to the name of your company.
-7. Set `logs_token` to the access key that Unusual Machines gave you. If it is empty, the
-   logs stay on this computer only.
-8. Save `config.json`.
+7. Save `config.json`. You do not set an access key: the program has the keys in `tokens.json`.
+   Do not delete `tokens.json`. Without it, the logs stay on this computer only.
 
 ## 2. Flash and test boards
 

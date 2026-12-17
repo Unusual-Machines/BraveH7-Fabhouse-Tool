@@ -53,7 +53,8 @@ V4.2 and V4.3 boards look identical to this tool. Make sure only V4.2 boards rea
    [Zadig](https://zadig.akeo.ie). Without it the app says Windows has no driver.
 3. Edit `config.json` beside the exe:
    - `site`: the manufacturer's name. It goes in every CSV row.
-   - `logs_token`: GitHub token for CM-Flashing-TestingLogs. Blank means local logs only.
+   - `logs_token`, `update_token`: leave blank. The keys come in `tokens.json` (see Releasing).
+     A key set here is used instead of the one in `tokens.json`.
    - `limits`: pass limits.
    - `update_check_enabled`: `false` stops the update check.
 
@@ -62,7 +63,7 @@ V4.2 and V4.3 boards look identical to this tool. Make sure only V4.2 boards rea
 At start, the program asks GitHub for the latest release. If it is newer, a yellow
 **Update available** button appears. It installs only when the operator presses
 **Install and restart**, and not while boards are running. The station keeps its
-`config.json` and `logs` folder. With no network, the program works as before.
+`config.json` and `logs` folder, and takes the `tokens.json` of the new release. With no network, the program works as before.
 
 ## Logs
 
@@ -94,10 +95,13 @@ PC only. Never send it out.
 1. Set `VERSION` in `app.py`. Commit and push.
 2. `.\build.ps1`
 3. `$env:GH_PUBLISH_TOKEN = "<token with write access to the repo>"`
-4. `python scripts/publish_release.py <version> --notes "What changed"`
+4. `python scripts/publish_release.py <version> --include-tokens --notes "What changed"`
 
-The release zip has every token blank: the repo is public. Installed stations see the
-release at their next start.
+The release zip has a blank `config.json` and a `tokens.json` with the `logs_token` and
+`update_token` of your `config.json`. **The repo is public, so anyone can read these keys.**
+They are fine-grained keys: the logs key writes only to CM-Flashing-TestingLogs, the update
+key only reads. To change a key, revoke the old one on GitHub and publish a new release.
+Installed stations see the release at their next start.
 
 | File | What it does |
 |---|---|

@@ -365,3 +365,12 @@ def test_an_update_swaps_the_program_and_keeps_settings_and_logs(tmp_path):
     assert (install / "logs" / "fab_results.csv").read_text() == "results"
     assert (install / "logs" / "boards" / "b.log").read_text() == "board"
     assert not staging.exists() and not install.with_name(install.name + ".old").exists()
+
+
+def test_shipped_keys_fill_only_blank_keys(tmp_path, monkeypatch):
+    import json
+    monkeypatch.setattr(paths, "EXE_DIR", tmp_path)
+    (tmp_path / "config.json").write_text(json.dumps({"logs_token": "", "update_token": "station"}))
+    (tmp_path / "tokens.json").write_text(json.dumps({"logs_token": "L", "update_token": "U"}))
+    config = paths.load_config()
+    assert (config["logs_token"], config["update_token"]) == ("L", "station")

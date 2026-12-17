@@ -40,6 +40,13 @@ def load_config() -> dict:
     unknown = set(limits) - set(DEFAULTS["limits"])
     if unknown:  # a typo here would silently leave the default limit in force
         raise ValueError(f"unknown limit(s) in config.json: {', '.join(sorted(unknown))}")
+    # Release keys ship in tokens.json: an update keeps the station's old config.json, so a key
+    # put there would never reach a station. A key the station set in config.json still wins.
+    tokens = EXE_DIR / "tokens.json"
+    shipped = json.loads(tokens.read_text(encoding="utf-8-sig")) if tokens.is_file() else {}
+    for key in ("logs_token", "update_token"):
+        if not data.get(key) and shipped.get(key):
+            data[key] = shipped[key]
     return {**DEFAULTS, **data, "limits": {k: float(v) for k, v in limits.items()}}
 
 

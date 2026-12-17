@@ -29,7 +29,7 @@ import updater
 from station import CHECK_COLUMNS, PX4_VERSION, Board, Station
 from ui_scale import centre_on_screen, clamp_to_screen, sp
 
-VERSION = "1.0.0"
+VERSION = "1.1.0"
 TOOL = "BraveH7FabhouseTesting"
 MODEL = f"19-0066-001  BraveH7 V4.2  (PX4 {PX4_VERSION})"
 log = logging.getLogger("bh7")
