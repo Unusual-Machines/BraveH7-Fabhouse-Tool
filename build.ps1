@@ -1,5 +1,6 @@
-# Builds dist\BraveH7FabhouseTesting-<version>\ : zip that folder and send it to the fab house.
-# config.json ships beside the exe, INCLUDING its logs_token, so logs can upload.
+# Builds dist\BraveH7FabhouseTesting-<version>\ from VERSION in app.py.
+# That folder holds your config.json and its tokens: for this PC only. To release it,
+# run scripts\publish_release.py, which ships a config.json with every token blank.
 $ErrorActionPreference = 'Stop'
 Set-Location $PSScriptRoot
 $Name = 'BraveH7FabhouseTesting'
@@ -26,4 +27,6 @@ $ErrorActionPreference = 'Stop'
 if (Test-Path $Out) { Remove-Item -Recurse -Force $Out }
 Rename-Item 'dist\app.dist' $Folder
 Copy-Item 'config.json' $Out
+# The updater swaps only a folder that carries this mark, and checks the version in it.
+Set-Content -Path "$Out\$Name.install" -Value $Version -Encoding ascii
 Write-Host "Done: $Out"

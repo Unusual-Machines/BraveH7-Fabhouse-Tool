@@ -4,6 +4,9 @@ Windows station for contract manufacturers. It flashes BraveH7 **V4.2** boards w
 (19-0066-001, v1.17.0), writes the OSD font, tests the onboard sensors, and logs every run.
 It works on several boards at once and does not flash any other product.
 
+Operators: see the [quick start](QUICKSTART.md). Download the program from
+[Releases](https://github.com/Unusual-Machines/BraveH7-Fabhouse-Tool/releases).
+
 ## For operators
 
 1. Plug the boards in over USB. New boards appear on their own. If one does not, unplug it
@@ -21,8 +24,7 @@ it back in before retrying.
 To retry failed boards, press **Retry Failed Boards**: boards that passed are left alone.
 **Test Only** repeats the sensor tests without flashing.
 
-The TESTS dots are the steps below, in order (seven when the magnetometer is not tested): grey not run, green passed, red
-failed. Point at them for the names. **Show details** opens the board's full log.
+The seven TESTS dots are the steps below, in order: grey not run, green passed, red failed. Point at them for the names. **Show details** opens the board's full log.
 
 ## What is tested
 
@@ -34,31 +36,33 @@ failed. Point at them for the names. **Show details** opens the board's full log
 | IMU1, IMU2 (ICM42688P) | detected, updating, acceleration is about 1 g, gyro is near zero |
 | IMU agreement | both IMUs measure gravity in the same direction |
 | Barometer (MS5611) | detected, updating, pressure is 700 to 1080 hPa |
-| Magnetometer (IST8310) | detected, updating, field is 0.05 to 3 Gauss |
 
 If only a "board moved" type of check fails, the sensors are tested once more automatically.
 
-If the magnetometer is not detected, the app also checks its I2C lines and says which it is:
-no pull-up resistor, a line stuck low, the chip at the wrong address, or good lines and a silent
-chip. A silent chip on good lines is often not a fault: on some boards the IST8310 stops
-answering, stays silent through every reset, and works again once power is removed. So unplug
-the board, plug it back in and press **Test Only** before calling it bad.
-
-**Not tested:** the W25Q128 flash chip (this PX4 build has no driver for it; the CSV says
-`NOT TESTED`), the SD card slot, connectors, motor outputs, and the video output itself.
+**Not tested:** the IST8310 magnetometer (on some boards it stops answering until power is
+removed, so it failed good boards), the W25Q128 flash chip (this PX4 build has no driver for
+it; the CSV says `NOT TESTED`), the SD card slot, connectors, motor outputs, and the video output itself.
 
 V4.2 and V4.3 boards look identical to this tool. Make sure only V4.2 boards reach it.
 
 ## Setting up a station
 
-1. Copy the `BraveH7FabhouseTesting-<version>` folder to the PC, somewhere writable such as the Desktop.
+1. Download `BraveH7FabhouseTesting-<version>.zip` from Releases and unzip it somewhere writable,
+   such as the Desktop. The program must stay in its own folder: updates replace that folder.
 2. Install the WinUSB driver for `STM32 BOOTLOADER` once, with a board in DFU mode, using
    [Zadig](https://zadig.akeo.ie). Without it the app says Windows has no driver.
 3. Edit `config.json` beside the exe:
    - `site`: the manufacturer's name. It goes in every CSV row.
    - `logs_token`: GitHub token for CM-Flashing-TestingLogs. Blank means local logs only.
-   - `test_magnetometer`: `false` skips the magnetometer; the CSV then says `NOT TESTED`.
-   - `limits`: pass limits. `mag_norm_max` may need raising on a steel bench.
+   - `limits`: pass limits.
+   - `update_check_enabled`: `false` stops the update check.
+
+## Updates
+
+At start, the program asks GitHub for the latest release. If it is newer, a yellow
+**Update available** button appears. It installs only when the operator presses
+**Install and restart**, and not while boards are running. The station keeps its
+`config.json` and `logs` folder. With no network, the program works as before.
 
 ## Logs
 
@@ -82,7 +86,18 @@ python -m pytest        # no hardware needed
 .\build.ps1             # -> dist\BraveH7FabhouseTesting-<version>
 ```
 
-`build.ps1` ships your `config.json`, token included.
+`build.ps1` copies your `config.json`, tokens included, into the build: that build is for this
+PC only. Never send it out.
+
+### Releasing
+
+1. Set `VERSION` in `app.py`. Commit and push.
+2. `.\build.ps1`
+3. `$env:GH_PUBLISH_TOKEN = "<token with write access to the repo>"`
+4. `python scripts/publish_release.py <version> --notes "What changed"`
+
+The release zip has every token blank: the repo is public. Installed stations see the
+release at their next start.
 
 | File | What it does |
 |---|---|
@@ -91,6 +106,8 @@ python -m pytest        # no hardware needed
 | `station.py` | finds boards, runs each one, writes results |
 | `sensor_tests.py` | reads and judges the sensors |
 | `dfu.py`, `dfu_commands.py`, `px4_shell.py` | flashing and OSD font, from RRFlasherTool Version2.0 |
+| `updater.py` | self-update from GitHub Releases, from the Guardian Subassembly B tester |
+| `scripts/publish_release.py` | packages and publishes a release |
 | `prodlogs.py` | upload; the canonical copy is `client/prodlogs.py` in CM-Flashing-TestingLogs |
 
 ### How flashing works

@@ -25,10 +25,11 @@ from PySide6.QtWidgets import (
 import dfu_commands
 import paths
 import prodlogs
+import updater
 from station import CHECK_COLUMNS, PX4_VERSION, Board, Station
 from ui_scale import centre_on_screen, clamp_to_screen, sp
 
-VERSION = "1.5.0"
+VERSION = "1.0.0"
 TOOL = "BraveH7FabhouseTesting"
 MODEL = f"19-0066-001  BraveH7 V4.2  (PX4 {PX4_VERSION})"
 log = logging.getLogger("bh7")
@@ -207,8 +208,95 @@ class Details(QDialog):
         self.shown = lines
 
 
+class UpdateDialog(QDialog):
+    """A newer release: what it is, and installing it only when asked."""
+
+    progress = Signal(int, int)
+    done = Signal(object, str)  # helper script or None, error
+
+    def __init__(self, parent: QWidget, info: updater.UpdateInfo, token: str) -> None:
+        super().__init__(parent)
+        self.info, self.token, self.busy = info, token, False
+        self.setWindowTitle("Update available")
+        self.setModal(True)
+        self.resize(sp(520, self), sp(400, self))
+        layout = QVBoxLayout(self)
+        layout.addWidget(label(f"Version {info.version} is available. You have version {VERSION}.", bold=True))
+        layout.addWidget(label(f"Download: {info.asset_name} ({info.size_mb:.0f} MB)", color=MUTED))
+        if info.notes:
+            notes = QPlainTextEdit(info.notes, readOnly=True)
+            layout.addWidget(notes, 1)
+        self.status = label("Install replaces this program and starts it again. "
+                            "Your settings and logs are kept.", color=MUTED)
+        self.status.setWordWrap(True)
+        layout.addWidget(self.status)
+        self.bar = QProgressBar(maximum=100, visible=False)
+        layout.addWidget(self.bar)
+        buttons = QHBoxLayout()
+        buttons.addStretch()
+        self.install = QPushButton("Install and restart", default=True)
+        self.install.clicked.connect(self._install)
+        self.later = QPushButton("Not now")
+        self.later.clicked.connect(self.reject)
+        buttons.addWidget(self.install)
+        buttons.addWidget(self.later)
+        layout.addLayout(buttons)
+        self.progress.connect(lambda done, total: self.bar.setValue(done * 100 // max(total, 1)))
+        self.done.connect(self._finished)
+        clamp_to_screen(self)
+        centre_on_screen(self)
+
+    def _fail(self, text: str) -> None:
+        self.busy = False
+        self.status.setStyleSheet(f"color: {SPIN};")
+        self.status.setText(text)
+        self.bar.hide()
+        self.install.setEnabled(True)
+        self.later.setEnabled(True)
+
+    def _install(self) -> None:
+        install_dir = paths.EXE_DIR
+        problem = updater.install_problem(install_dir)
+        if problem:
+            self._fail(f"Cannot update: {problem}")
+            return
+        if QMessageBox.question(self, "Install update", f"Install version {self.info.version} and restart?") \
+                != QMessageBox.Yes:
+            return
+        self.busy = True
+        self.install.setEnabled(False)
+        self.later.setEnabled(False)
+        self.bar.show()
+        self.status.setText("Downloading…")
+
+        def work() -> None:
+            try:
+                self.done.emit(updater.prepare(self.info, install_dir, self.token, self.progress.emit), "")
+            except Exception as exc:  # UpdateError, or anything unexpected: never half-install
+                log.exception("update failed")
+                self.done.emit(None, str(exc))
+        threading.Thread(target=work, name="update", daemon=True).start()
+
+    def _finished(self, script, error: str) -> None:
+        if script is None:
+            self._fail(f"Update failed: {error}")
+            return
+        self.status.setText("Restarting…")
+        try:
+            updater.launch(script)
+        except Exception as exc:
+            self._fail(f"Could not start the update: {exc}")
+            return
+        QApplication.instance().quit()  # the helper waits for this process to exit
+
+    def reject(self) -> None:
+        if not self.busy:  # a half-applied update is worse than a stuck dialog
+            super().reject()
+
+
 class Window(QMainWindow):
     changed = Signal()  # emitted from board and scanner threads, delivered on this one
+    update_found = Signal(object)  # updater.UpdateInfo, from the update-check thread
 
     def __init__(self, station: Station, logs: Path) -> None:
         super().__init__()
@@ -243,13 +331,20 @@ class Window(QMainWindow):
         self.test.clicked.connect(lambda: self._start(False))
         folder = QPushButton("Open Logs")
         folder.clicked.connect(lambda: os.startfile(self.logs))
+        # Hidden until a newer release is found: a "you are up to date" control is noise.
+        self.update_btn = QPushButton("Update available", visible=False)
+        self.update_btn.setStyleSheet("color: #3a3420; background-color: #dfc551;")
+        self.update_btn.clicked.connect(self._open_update)
+        self.update_info = None
+        self.update_found.connect(self._show_update, Qt.QueuedConnection)
         toolbar = QHBoxLayout()
         toolbar.setContentsMargins(PAD, 0, PAD, 0)
         toolbar.addWidget(QLabel("Model:", objectName="ChooseModelLbl", margin=6))
         toolbar.addWidget(model, 1)
         toolbar.addWidget(self.test)
         toolbar.addWidget(folder)
-        for widget in (model, self.test, folder):
+        toolbar.addWidget(self.update_btn)
+        for widget in (model, self.test, folder, self.update_btn):
             widget.setFixedHeight(sp(ROW_HEIGHT, self))
 
         self.flash = QPushButton(objectName="flashButton")
@@ -287,6 +382,17 @@ class Window(QMainWindow):
         self.ticker = QTimer(self, interval=60)  # pulse, spinner and elapsed time while boards run
         self.ticker.timeout.connect(self.refresh)
         self.refresh()
+
+    def _show_update(self, info) -> None:
+        self.update_info = info
+        self.update_btn.setToolTip(f"Version {info.version} is available")
+        self.update_btn.show()
+
+    def _open_update(self) -> None:
+        if self.station.running:
+            QMessageBox.information(self, "Update", "Wait until all boards are finished, then install the update.")
+            return
+        UpdateDialog(self, self.update_info, self.station.config["update_token"]).exec()
 
     def _start(self, flash: bool) -> None:
         self.station.start(flash)
@@ -397,6 +503,18 @@ def upload_files(logs: Path, session: Path) -> list[tuple[Path, str]]:
             + prodlogs.crash_logs(logs, "session_*.log", skip=session))
 
 
+def check_update(config: dict, window: Window) -> None:
+    """Once, at start. A station with no network must still test boards, so failures are only logged."""
+    try:
+        info = updater.check_for_update(config["update_repo"], VERSION, config["update_token"])
+    except updater.UpdateError as exc:
+        log.warning("update check: %s", exc)
+        return
+    if info:
+        log.info("update available: %s", info.version)
+        window.update_found.emit(info)
+
+
 def main() -> int:
     app = QApplication(sys.argv)
     app.setStyleSheet((paths.BUNDLE / "resources" / "style.qss").read_text(encoding="utf-8"))
@@ -417,6 +535,8 @@ def main() -> int:
     station.changed = window.changed.emit
     prodlogs.start(TOOL, config["logs_token"], lambda: upload_files(logs, session), log)
     threading.Thread(target=station.scan_forever, name="scanner", daemon=True).start()
+    if paths.FROZEN and config["update_check_enabled"]:  # a source run reports no version to compare
+        threading.Thread(target=check_update, args=(config, window), name="update-check", daemon=True).start()
     window.show()
     try:
         return app.exec()

@@ -14,6 +14,9 @@ EXE_DIR = Path(sys.argv[0]).resolve().parent if FROZEN else BUNDLE  # config.jso
 DEFAULTS = {
     "site": "",        # contract manufacturer's name, written to every CSV row
     "logs_token": "",  # GitHub token for CM-Flashing-TestingLogs; blank = local logs only
+    "update_repo": "Unusual-Machines/BraveH7-Fabhouse-Tool",  # GitHub releases this program updates from
+    "update_token": "",  # not needed while that repo is public
+    "update_check_enabled": True,
     # Pass limits, all measured with the board sitting still on the bench.
     "limits": {
         "accel_norm_min": 9.0, "accel_norm_max": 10.6,  # m/s^2, gravity is 9.81

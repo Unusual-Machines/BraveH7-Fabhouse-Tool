@@ -327,3 +327,41 @@ def test_a_results_file_with_older_columns_is_moved_aside(make):
     rows = finish(s)
     assert len(rows) == 1 and list(rows[0]) == station_mod.COLUMNS
     assert len(list(s.logs.glob("fab_results.*.csv"))) == 1
+
+
+def test_an_update_swaps_the_program_and_keeps_settings_and_logs(tmp_path):
+    import subprocess
+    import updater
+    import zipfile
+
+    def build(folder, version):
+        folder.mkdir(parents=True)
+        # A real exe that exits at once, standing in for the app the helper starts.
+        (folder / updater.EXE_NAME).write_bytes(Path(r"C:\Windows\System32\where.exe").read_bytes())
+        (folder / updater.INSTALL_MARKER).write_text(version)
+        (folder / "config.json").write_text('{"logs_token": ""}')
+    install = tmp_path / "Desktop" / "BraveH7FabhouseTesting"
+    build(install, "1.0.0")
+    (install / "config.json").write_text('{"site": "CM1", "logs_token": "kept"}')
+    (install / "logs" / "boards").mkdir(parents=True)
+    (install / "logs" / "fab_results.csv").write_text("results")
+    (install / "logs" / "boards" / "b.log").write_text("board")
+    build(tmp_path / "zip" / "BraveH7FabhouseTesting", "1.0.1")
+    archive = tmp_path / "BraveH7FabhouseTesting-1.0.1.zip"
+    with zipfile.ZipFile(archive, "w") as z:
+        for f in (tmp_path / "zip").rglob("*"):
+            z.write(f, f.relative_to(tmp_path / "zip"))
+
+    assert updater.is_newer("v1.0.1", "1.0.0") and not updater.is_newer("v1.0.0", "dev")
+    staging = install.parent / "BraveH7FabhouseTesting.update"
+    new_dir = updater.extract_update(archive, staging)
+    gone = subprocess.Popen(["cmd", "/c", "exit"]).pid  # a process that has already ended
+    time.sleep(0.5)
+    script = updater.write_apply_script(new_dir, install, staging, tmp_path / "apply.cmd", pid=gone)
+    assert subprocess.run(["cmd", "/c", str(script)], timeout=60).returncode == 0
+
+    assert (install / updater.INSTALL_MARKER).read_text() == "1.0.1"
+    assert '"kept"' in (install / "config.json").read_text()
+    assert (install / "logs" / "fab_results.csv").read_text() == "results"
+    assert (install / "logs" / "boards" / "b.log").read_text() == "board"
+    assert not staging.exists() and not install.with_name(install.name + ".old").exists()
