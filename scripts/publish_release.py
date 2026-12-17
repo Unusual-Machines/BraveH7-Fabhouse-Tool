@@ -4,8 +4,8 @@
     python scripts/publish_release.py 1.0.1 --notes "What changed"
     python scripts/publish_release.py 1.0.1 --dry-run     # make the zip only
 
-Zips dist\\BraveH7FabhouseTesting-<version> as BraveH7FabhouseTesting\\, with every
-token in config.json blank and no logs: the repo is PUBLIC, so the zip is too.
+Zips dist\\BraveH7FabhouseTesting-<version> as BraveH7FabhouseTesting\\, with the
+default config.json (no tokens) and no logs: the repo is PUBLIC, so the zip is too.
 A station keeps its own config.json (and its logs_token) across updates.
 
 Creates the release as a draft, uploads the zip, then publishes it: installs
@@ -42,11 +42,12 @@ def package(version: str, out_dir: Path) -> Path:
         sys.exit(f"error: {dist} is not a complete {version} build: run .\\build.ps1 again")
     folder = out_dir / NAME
     shutil.copytree(dist, folder, ignore=shutil.ignore_patterns("logs"))
-    config = folder / "config.json"
-    data = json.loads(config.read_text(encoding="utf-8-sig"))
-    data = {k: ("" if "token" in k.lower() else v) for k, v in data.items()}
-    data["site"] = ""
-    config.write_text(json.dumps(data, indent=2), encoding="utf-8")
+    # The program's defaults, never this PC's config.json: no site, no tokens, current settings only.
+    sys.path.insert(0, str(ROOT))
+    import paths
+    data = dict(paths.DEFAULTS)
+    assert not any(v for k, v in data.items() if "token" in k), "a default token would be published"
+    (folder / "config.json").write_text(json.dumps(data, indent=2), encoding="utf-8")
     return Path(shutil.make_archive(str(out_dir / f"{NAME}-{version}"), "zip", out_dir, NAME))
 
 
