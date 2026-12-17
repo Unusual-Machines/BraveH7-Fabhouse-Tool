@@ -21,14 +21,13 @@ from typing import Callable
 import px4_shell
 
 SAMPLES = 8
-TOPICS = ("sensor_accel", "sensor_gyro", "sensor_baro", "sensor_mag")
+TOPICS = ("sensor_accel", "sensor_gyro", "sensor_baro")
 
 # PX4 device id = type << 16 | address << 8 | bus << 3 | bus kind (1 I2C, 2 SPI).
-# All four were read off a real V4.2 board.
+# All three were read off a real V4.2 board.
 IMU1_ID = 0x260022  # 2490402: ICM42688P, SPI4
 IMU2_ID = 0x26000A  # 2490378: ICM42688P, SPI1
 BARO_ID = 0x3D001A  # 3997722: MS5611, SPI3
-MAG_ID = 0x060C19   # 396313:  IST8310, I2C3 address 0x0C
 
 Samples = dict[str, dict[int, list[dict[str, float]]]]  # topic -> device id -> readings
 
@@ -142,7 +141,7 @@ def _check_imu(name: str, key: str, accel: list[dict], gyro: list[dict], limits:
     return Check(name, not (hard or soft), detail, values, motion=bool(soft) and not hard)
 
 
-def evaluate(samples: Samples, limits: dict, mag: bool = True) -> list[Check]:
+def evaluate(samples: Samples, limits: dict) -> list[Check]:
     def get(topic: str, device: int) -> list[dict]:
         return samples.get(topic, {}).get(device, [])
 
@@ -172,60 +171,14 @@ def evaluate(samples: Samples, limits: dict, mag: bool = True) -> list[Check]:
         bad += _outside("temperature", temp, limits["temp_min"], limits["temp_max"], "C")
         checks.append(Check(name, not bad, "; ".join(bad) or f"{pressure / 100:.1f} hPa, {temp:.1f} C",
                             {"Pressure (Pa)": pressure, "Baro Temp (C)": temp}))
-
-    if not mag:
-        return checks
-    name, mag = "Magnetometer (IST8310, I2C3)", get("sensor_mag", MAG_ID)
-    bad = _problems(mag, ("x", "y", "z"), limits)
-    if bad:
-        checks.append(Check(name, False, "; ".join(bad)))
-    else:
-        norm = _norm(mag)
-        bad = _outside("field", norm, limits["mag_norm_min"], limits["mag_norm_max"], "Gauss")
-        checks.append(Check(name, not bad, "; ".join(bad) or f"field {norm:.2f} Gauss", {"Mag Field (Gauss)": norm}))
     return checks
 
 
-def _line_state(shell: Shell, pin: str) -> str:
-    """"ok", "no pull-up" or "stuck low": how an idle I2C line answers the MCU's weak (~40k) pulls."""
-    level = {}
-    for pull in ("PULLDOWN", "PULLUP"):
-        for _ in range(2):  # the second read is after the line has settled
-            found = re.search(r"^\s*([01]) OK", shell.run(f"gpio read {pin} {pull} --force"), re.M)
-        if not found:
-            return "unreadable"
-        level[pull] = found[1] == "1"
-    if level["PULLDOWN"]:
-        return "ok"  # something stronger than our pull-down holds it high
-    return "no pull-up" if level["PULLUP"] else "stuck low"
-
-
-def diagnose_mag(shell: Shell) -> str:
-    """Why the magnetometer is silent, for whoever repairs the board.
-
-    Takes SCL (PH7) and SDA (PH8) away from the I2C driver, so the bus is dead
-    until the board is next powered up. Only called when nothing works on it.
-    """
-    table = shell.run("i2cdetect -b 3", 8.0)
-    found = [f"0x{a}" for row in re.findall(r"^[0-7]0: (.*)$", table, re.M) for a in re.findall(r"\b[0-9a-f]{2}\b", row)]
-    if found:
-        return f"I2C3 works, but the chip answers at {', '.join(found)} instead of 0x0c: wrong part or address strap"
-    lines = {"SCL (PH7)": _line_state(shell, "H7"), "SDA (PH8)": _line_state(shell, "H8")}
-    bad = [f"{name} {state}" for name, state in lines.items() if state != "ok"]
-    if bad:
-        return f"I2C3 fault: {', '.join(bad)}"
-    # Seen on good boards: the IST8310 stays silent through every reset until power is removed.
-    return ("SCL and SDA are pulled up correctly but the chip does not answer. Unplug the board, plug it "
-            "back in and press Test Only. If it fails again, check the chip's power and soldering")
-
-
-def run(conn, limits: dict, log: Callable[[str], None], mag: bool = True) -> list[Check]:
+def run(conn, limits: dict, log: Callable[[str], None]) -> list[Check]:
     """Test every sensor. One retry, only when all failures could be a bumped board."""
     for attempt in (1, 2):
         shell = Shell(conn, log)
-        checks = evaluate(collect(shell), limits, mag)
-        if mag and checks[-1].detail == "not detected":  # the magnetometer, always last
-            checks[-1].detail += f". {diagnose_mag(shell)}"
+        checks = evaluate(collect(shell), limits)
         for c in checks:
             log(f"[test] {'PASS' if c.ok else 'FAIL'} {c.name}: {c.detail}")
         failed = [c for c in checks if not c.ok]

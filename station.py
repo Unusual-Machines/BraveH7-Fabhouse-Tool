@@ -29,10 +29,10 @@ PX4_VERSION = "1.17.0"  # what the bundled hex reports; change both together
 VALUE_COLUMNS = [
     "IMU1 Accel (m/s2)", "IMU1 Gyro Peak (rad/s)", "IMU1 Temp (C)",
     "IMU2 Accel (m/s2)", "IMU2 Gyro Peak (rad/s)", "IMU2 Temp (C)",
-    "IMU Difference (m/s2)", "Pressure (Pa)", "Baro Temp (C)", "Mag Field (Gauss)",
+    "IMU Difference (m/s2)", "Pressure (Pa)", "Baro Temp (C)",
 ]
 CHECK_COLUMNS = ["Flash", "Firmware Check", "OSD Font", "IMU1 (ICM42688P, SPI4)", "IMU2 (ICM42688P, SPI1)",
-                 "IMU agreement", "Barometer (MS5611, SPI3)", "Magnetometer (IST8310, I2C3)"]
+                 "IMU agreement", "Barometer (MS5611, SPI3)"]
 COLUMNS = (["Timestamp", "Site", "Result", "MCU UID", "Run", "Firmware File", "Firmware Reported"]
            + CHECK_COLUMNS + ["Flash Chip (W25Q128)"] + VALUE_COLUMNS + ["Duration (s)", "Detail", "Board Log", "Tool Version"])
 
@@ -201,8 +201,6 @@ class Station:
             failed = [c for c in board.checks if not c.ok]
             ok = not failed
             detail = "All tests passed" if ok else "; ".join(f"{c.name}: {c.detail}" for c in failed)
-            if ok and not self.config["test_magnetometer"]:
-                detail += " (magnetometer not tested)"
             if flash and not self.has_font:
                 detail += " (OSD font not written: this firmware cannot)"
         except StepFailed as exc:
@@ -334,7 +332,7 @@ class Station:
                         break
                 board.checks.append(Check("OSD Font", ok, reason))
             self._step(board, "Testing sensors (do not move the board)", 90)
-            board.checks += sensor_tests.run(conn, self.config["limits"], board.log, self.config["test_magnetometer"])
+            board.checks += sensor_tests.run(conn, self.config["limits"], board.log)
         finally:
             _close(conn)
 
@@ -356,8 +354,6 @@ class Station:
             "Tool Version": self.version,
         })
         row.update(dict.fromkeys(CHECK_COLUMNS, "NOT RUN"))
-        if not self.config["test_magnetometer"]:
-            row["Magnetometer (IST8310, I2C3)"] = "NOT TESTED"
         for check in board.checks:
             row[check.name] = "PASS" if check.ok else "FAIL"
             row.update({k: f"{v:.4g}" if abs(v) < 1000 else f"{v:.0f}" for k, v in check.values.items()})
@@ -369,6 +365,11 @@ class Station:
 
 
 def _append(path: Path, row: dict) -> None:
+    if path.exists() and path.stat().st_size:
+        with path.open(encoding="utf-8", newline="") as f:
+            header = next(csv.reader(f), [])
+        if header != COLUMNS:  # an older tool's columns: rows would land under the wrong headings
+            path.rename(path.with_name(f"{path.stem}.{datetime.now():%Y%m%d_%H%M%S}.csv"))
     new = not path.exists() or path.stat().st_size == 0
     with path.open("a", newline="", encoding="utf-8") as f:
         writer = csv.DictWriter(f, COLUMNS)  # raises on a key that is not a column

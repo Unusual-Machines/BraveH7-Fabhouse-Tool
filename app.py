@@ -80,25 +80,23 @@ class OneLine(QLabel):
 class TestDots(QWidget):
     """One dot per step: grey not run yet, green passed, red failed."""
 
-    names = CHECK_COLUMNS  # set by Window to the steps this station runs
-
     def __init__(self) -> None:
         super().__init__()
         self.size_px, self.gap = sp(10, self), sp(5, self)
-        self.setFixedSize(len(self.names) * (self.size_px + self.gap) - self.gap, self.size_px)
+        self.setFixedSize(len(CHECK_COLUMNS) * (self.size_px + self.gap) - self.gap, self.size_px)
         self.results: dict[str, bool] = {}
 
     def show_results(self, checks: list) -> None:
         self.results = {c.name: c.ok for c in checks}
         word = {None: "not run", True: "PASS", False: "FAIL"}
-        self.setToolTip("\n".join(f"{name}: {word[self.results.get(name)]}" for name in self.names))
+        self.setToolTip("\n".join(f"{name}: {word[self.results.get(name)]}" for name in CHECK_COLUMNS))
         self.update()
 
     def paintEvent(self, _event) -> None:
         painter = QPainter(self)
         painter.setRenderHint(QPainter.Antialiasing)
         painter.setPen(Qt.NoPen)
-        for i, name in enumerate(self.names):
+        for i, name in enumerate(CHECK_COLUMNS):
             painter.setBrush(QColor(DOTS[self.results.get(name)]))
             painter.drawEllipse(i * (self.size_px + self.gap), 0, self.size_px, self.size_px)
 
@@ -215,8 +213,6 @@ class Window(QMainWindow):
     def __init__(self, station: Station, logs: Path) -> None:
         super().__init__()
         self.station, self.logs = station, logs
-        TestDots.names = [n for n in CHECK_COLUMNS
-                          if station.config["test_magnetometer"] or not n.startswith("Magnetometer")]
         self.cards: dict[str, Card] = {}
         self.details: dict[str, Details] = {}
         self.setWindowTitle("BraveH7 Fab House Testing")

@@ -30,7 +30,6 @@ class FakeBoard:
     def __init__(self, missing=(), frozen=(), tweak=None, font=True, ver=VER):
         self.missing, self.frozen, self.tweak, self.font, self.ver = missing, frozen, tweak or {}, font, ver
         self.out, self.n, self.font_ran, self.closed = bytearray(), 0, False, False
-        self.levels, self.i2c = {}, "--"  # levels: what "gpio read" gives, e.g. {"H7 PULLDOWN": 0}
         self.rx = px4_shell._Link(self)
 
     in_waiting = property(lambda self: len(self.out))
@@ -61,10 +60,6 @@ class FakeBoard:
     def _reply(self, command):
         if command.startswith("listener"):
             text = f"{command}\n{self._topic(command.split()[1])}nsh> \x1b[K"
-        elif command.startswith("gpio read"):
-            text = f"{command}\n{self.levels.get(' '.join(command.split()[2:4]), 1)} OK\nnsh> "
-        elif command == "i2cdetect -b 3":
-            text = f"{command}\nScanning I2C bus: 3\n     0  1\n00: -- -- \n10: -- {self.i2c} \nnsh> "
         elif command == "ver all":
             text = self.ver
         elif command == "atxxxx font":
@@ -82,7 +77,7 @@ class FakeBoard:
 
     def _topic(self, topic):
         devices = {"sensor_accel": (st.IMU1_ID, st.IMU2_ID), "sensor_gyro": (st.IMU1_ID, st.IMU2_ID),
-                   "sensor_baro": (st.BARO_ID,), "sensor_mag": (st.MAG_ID,)}[topic]
+                   "sensor_baro": (st.BARO_ID,)}[topic]
         devices = [d for d in devices if d not in self.missing]
         if not devices:
             return "never published\n"
@@ -92,8 +87,7 @@ class FakeBoard:
             jitter = 0 if d in self.frozen else self.n * 1e-5
             f = {"sensor_accel": {"x": 0.1, "y": -0.2, "z": -9.8, "temperature": 35.0},
                  "sensor_gyro": {"x": 0.007, "y": -0.002, "z": 0.0, "temperature": 35.0},
-                 "sensor_baro": {"pressure": 101325.0, "temperature": 30.0},
-                 "sensor_mag": {"x": 0.2, "y": 0.05, "z": 0.4, "temperature": "nan"}}[topic]
+                 "sensor_baro": {"pressure": 101325.0, "temperature": 30.0}}[topic]
             f = {**f, **self.tweak.get((topic, d), {})}
             stamp = 1 if d in self.frozen else 1000 + self.n
             out += f" {topic}\n    timestamp: {stamp} (0.001000 seconds ago)\n    timestamp_sample: {stamp - 1} (1 us before timestamp)\n"
@@ -121,7 +115,7 @@ def test_healthy_board_passes():
 
 
 @pytest.mark.parametrize("device, name", [
-    (st.IMU1_ID, "IMU1"), (st.IMU2_ID, "IMU2"), (st.BARO_ID, "Barometer"), (st.MAG_ID, "Magnetometer")])
+    (st.IMU1_ID, "IMU1"), (st.IMU2_ID, "IMU2"), (st.BARO_ID, "Barometer")])
 def test_missing_or_frozen_chip_fails_by_name(device, name):
     assert "not detected" in failures(FakeBoard(missing={device}))[name]
     assert "stopped updating" in failures(FakeBoard(frozen={device}))[name]
@@ -132,7 +126,6 @@ def test_implausible_readings_fail():
     assert set(failures(FakeBoard(tweak=tilted))) == {"IMU agreement"}
     assert "Barometer" in failures(FakeBoard(tweak={("sensor_baro", st.BARO_ID): {"pressure": 0.0}}))
     assert "Barometer" in failures(FakeBoard(tweak={("sensor_baro", st.BARO_ID): {"pressure": "nan"}}))
-    assert "Magnetometer" in failures(FakeBoard(tweak={("sensor_mag", st.MAG_ID): {"x": 0.0, "y": 0.0, "z": 0.0}}))
 
 
 def test_only_a_bumped_board_is_retested():
@@ -140,8 +133,8 @@ def test_only_a_bumped_board_is_retested():
     st.run(FakeBoard(tweak={("sensor_gyro", st.IMU1_ID): {"x": 1.0}}), LIMITS, runs.append)
     assert sum("IMU1" in r and "[test] FAIL" in r for r in runs) == 2
     runs.clear()
-    st.run(FakeBoard(missing={st.MAG_ID}), LIMITS, runs.append)
-    assert sum("Magnetometer" in r and "[test] FAIL" in r for r in runs) == 1
+    st.run(FakeBoard(missing={st.BARO_ID}), LIMITS, runs.append)
+    assert sum("Barometer" in r and "[test] FAIL" in r for r in runs) == 1
 
 
 def test_dfu_listing_names_the_chip():
@@ -157,7 +150,7 @@ def make(tmp_path, monkeypatch):
     monkeypatch.setattr(station_mod.dfu, "hex_to_bin", lambda p: (tmp_path / "fw.bin", b"font written".ljust(0x20010, b"\0")))
 
     def build(*fakes, mode="DFU", flash_error=None):
-        s = Station(Path("fw.hex"), {"site": "TestCM", "limits": LIMITS, "test_magnetometer": True}, tmp_path, "t")
+        s = Station(Path("fw.hex"), {"site": "TestCM", "limits": LIMITS}, tmp_path, "t")
         byport = {}
         for i, fake in enumerate(fakes):
             uid = UID if i == 0 else f"{i:024x}"
@@ -318,17 +311,6 @@ def test_px4_is_written_through_its_bootloader_and_a_failure_there_is_recorded(m
     assert (row["Result"], row["Flash"]) == ("FAIL", "FAIL") and "stopped answering. Unplug" in row["Detail"]
 
 
-@pytest.mark.parametrize("levels, i2c, expected", [
-    ({}, "--", "pulled up correctly but the chip does not answer"),
-    ({"H7 PULLDOWN": 0, "H8 PULLDOWN": 0}, "--", "SCL (PH7) no pull-up, SDA (PH8) no pull-up"),
-    ({"H8 PULLDOWN": 0, "H8 PULLUP": 0}, "--", "fault: SDA (PH8) stuck low"),
-    ({}, "0e", "answers at 0x0e instead of 0x0c")])
-def test_a_silent_magnetometer_is_diagnosed(levels, i2c, expected):
-    board = FakeBoard(missing={st.MAG_ID})
-    board.levels, board.i2c = levels, i2c
-    assert expected in failures(board)["Magnetometer"]
-
-
 def test_firmware_without_the_font_command_skips_it_and_says_so(make):
     fake = FakeBoard()
     s = make(fake)
@@ -338,9 +320,10 @@ def test_firmware_without_the_font_command_skips_it_and_says_so(make):
     assert "OSD font not written" in row["Detail"]
 
 
-def test_magnetometer_can_be_left_out(make):
-    s = make(FakeBoard(missing={st.MAG_ID}))
-    s.config["test_magnetometer"] = False
-    row = finish(s)[0]
-    assert (row["Result"], row["Magnetometer (IST8310, I2C3)"]) == ("PASS", "NOT TESTED")
-    assert "magnetometer not tested" in row["Detail"]
+
+def test_a_results_file_with_older_columns_is_moved_aside(make):
+    s = make(FakeBoard())
+    (s.logs / "fab_results.csv").write_text("Timestamp,Magnetometer (IST8310, I2C3)\nx,PASS\n", encoding="utf-8")
+    rows = finish(s)
+    assert len(rows) == 1 and list(rows[0]) == station_mod.COLUMNS
+    assert len(list(s.logs.glob("fab_results.*.csv"))) == 1
